@@ -9,7 +9,7 @@ After writing a few of these download functions (in the downloads.R file), I've 
     * `library(devtools)`
     * `install_github("willpearse/fulltext")`
     * `library(fulltext)`
-    * `source('/path/to/natdb/R/utility.R')`
+    * `source('/path/to/nacdb/R/utility.R')`
 
 * Once you get settled, find a paper to get data from and download to your computer. Then you can open the file in R to have a look at it:
 
@@ -24,7 +24,7 @@ The first is `.matrix.melt`, and the second is `.df.melt`. You can use either - 
 **You cannot write a download function without using one of these options**
 
 ### How to use `.df.melt`
-`.df.melt` turns your downloaded data into a format that `nacdb` can work with. `.df.melt` takes four arguments, only two of which are required:
+`.df.melt` turns your downloaded data into a format that `nacdb` can work with. `.df.melt` takes five arguments, only three of which are required:
 
 * `species` - a vector with all the species that were found in the study
 * `sites` - a vector with all the sites that were found in the study
@@ -34,78 +34,33 @@ The first is `.matrix.melt`, and the second is `.df.melt`. You can use either - 
 
 An example:
 
-### An annotate example download function
-Lines 13-56 in the `downloads.R` file contain sample functions for several different data repositories that you might be pulling data from. Before worrying too much about how to make the Best Function, look through those 5 functions to see if you can create your own from those examples.
+```{R}
+.adler.2007 <- function(...){
+    data <- read.csv(ft_get_si("E088-161", "allrecords.csv", from = "esa_archives"))
+    site <- sapply(strsplit(data$plotyear, "-"), function(x) x[1])
+    year <- sapply(strsplit(data$plotyear, "-"), function(x) x[2])
+    return(.df.melt(data$species, site, data$area, site.metadata=data.frame(year=year))
+}
+```
 
-        # name your function with the author and year; if there is more than one dataset from a paper, use a, b, c... after the author name/year
-        .jones.2009 <- function(...){
+Here we've written a function that downloads data from a paper whose first author was Adler (it was in 2007). We grab the data from the ESA Archives paper associated with it (whose ID is E088-161), and then we split out the site IDs from the year in which each plot was surveyed. We then give this information to `.df.melt`, making sure that our `site.metadata` is stored in a `data.frame`. The tricky party about this is finding the data and figuring out the format it's in: using `df.melt` is, depressingly, the (comparatively) easy part.
 
-            # read in your data from an internet source
-            data <- read.delim(ft_get_si("E090-184", "PanTHERIA_1-0_WR05_Aug2008.txt", "esa_archives"))
+### How to use `.matrix.melt`
 
-            # do somethings to make the dataset more useful - add in NAs where appropriate, remove meaningless columns, etc
-            for(i in 1:ncol(data))
-                data[data[,i]==-999 | data[,i]=="-999",i] <- NA
+Sometimes, your data will come in a different format: a matrix where sites are rows, and species are columns. In that case, you can use `.matrix.melt`, which takes three arguments, only one of which is needed:
 
-            # from the metadata, find units for each column; add in as with c() - sample() is used just in this case
-            units <- sample(c("g","m^2"),length(names(data))-1,TRUE)
+* `x` - a matrix where species' are in columns, and sites in rows, and the elements of the matrix are the abundances or presence/absences of species at each site
+* `site.metadata` - (optional, but recommended!) a `data.frame` containing the meta-data for all the species in the study. Note that this should have as many rows as there are sites in the dataset
+* `species.metadata` - (optional, but recommended!) a `data.frame` containing the meta-data for all the species in the study. Note that this should have as many rows as there are species in the dataset
 
-            # use the .df.melt() function to add in the data, species name column, and units
-            data <- .df.melt(data, "MSW05_Binomial", units=units)
+An example:
 
-            # ta-da! data!
-            return(data)
-        }
+```{R}
+.adler.2007 <- function(...){
+    data <- read.csv(ft_get_si("E088-161", "allrecords.csv", from = "esa_archives"))
+    comm <- with(data, tapply(area, list(species, plot_year), sum, na.rm=TRUE))
+    return(.matrix.melt(comm))
+}
+```
 
-### Stream-lining your functions
-
-* Below is the step-by-step constuction of one of these downloaded functions, as written by Will during one of our meetings. It can be helpful to work through the process for the first few functions, but after a while you can write one using just the last step:
-        
-        # downloading from harddrive after manually unzipping
-        # editing to include NAs, units
-        .jones.2009 <- function(...){
-            data <- read.delim("~/Desktop/PanTHERIA_1-0_WR05_Aug2008.txt")
-            for(i in 1:ncol(data))
-                data[data[,i]==-999 | data[,i]=="-999",i] <- NA
-            units <- sample(c("g","m^2"),length(names(data))-1,TRUE)
-            data <- .df.melt(data, "MSW05_Binomial", units=units)
-            return(data)
-        }
-
-        # downloading .zip, unzipping
-        .jones.2009 <- function(...){
-            file <- .unzip("PanTHERIA_1-0_WR05_Aug2008.txt", "~/Downloads/ECOL_90_184.zip")
-            data <- read.delim(file)
-            for(i in 1:ncol(data))
-                data[data[,i]==-999 | data[,i]=="-999",i] <- NA
-            units <- sample(c("g","m^2"),length(names(data))-1,TRUE)
-            data <- .df.melt(data, "MSW05_Binomial", units=units)
-            return(data)
-        }
-
-        # downloading from the internet, unzipping
-        .jones.2009 <- function(...){
-            file <- tempfile()
-            download.file("https://ndownloader.figshare.com/files/5604752", file)
-            file <- .unzip("PanTHERIA_1-0_WR05_Aug2008.txt", file)
-            data <- read.delim(file)
-            for(i in 1:ncol(data))
-                data[data[,i]==-999 | data[,i]=="-999",i] <- NA
-            units <- sample(c("g","m^2"),length(names(data))-1,TRUE)
-            data <- .df.melt(data, "MSW05_Binomial", units=units)
-            return(data)
-        }
-
-        # downloading directly from ESA (in this case), selecting desired file to retrieve from database
-        # this is specific to which database you're downloading from (ESA, Dryad, etc...)
-        .jones.2009 <- function(...){
-            data <- read.delim(ft_get_si("E090-184", "PanTHERIA_1-0_WR05_Aug2008.txt", "esa_archives"))
-            for(i in 1:ncol(data))
-                data[data[,i]==-999 | data[,i]=="-999",i] <- NA
-            units <- sample(c("g","m^2"),length(names(data))-1,TRUE)
-            data <- .df.melt(data, "MSW05_Binomial", units=units)
-            return(data)
-        }
-      
-        # test the bad boi
-        test <- .jones.2009()`
+This is a slightly contrived example, because I wanted to use the same dataset as we had above, but you can see the general pattern. We grab data and then **in order to showcase `.matrix.melt` we turn it into a matrix, but of course we wouldn't do this for a real study**. We can then use `matrix.melt` to merge up this data, and then return it out to the user.
